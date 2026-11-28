@@ -1,6 +1,6 @@
 import { createWorkBuddyCloud } from '@tencent-ai/workbuddy-cloud-sdk'
 import { AI_TIMEOUT_MS, accountedUsage, extractJSON, extractPartialJSON, reservedInput, type CallDeps } from './client'
-import { publicConfig } from './cloudConfig'
+import { isCloudConfigured, readCloudConfig, type CloudConfig } from './cloudConfig'
 import { desktop } from '../core/desktop'
 import { estTokens } from './pricing'
 import { AIError, type AIConfig, type ChatMessage } from './types'
@@ -17,20 +17,32 @@ export interface CloudModel {
 type Cloud = ReturnType<typeof createWorkBuddyCloud>
 
 let client: Cloud | undefined
+let clientKey = ''
 let modelsPromise: Promise<CloudModel[]> | undefined
 const pending = new WeakMap<CallDeps['usage'], number>()
 
-// Desktop runs on app://luzzle; tell the Electron main process which published
-// Origin the SDK is calling so it can adapt Origin/CORS for that host only.
-desktop?.setCloudOrigin?.(new URL(publicConfig.endpoint).origin)
+const configKey = (c: CloudConfig) => `${c.endpoint}|${c.publishableKey}`
+
+/** Discard the cached client/models when the user changes their cloud config. */
+export const resetCloudClient = (): void => {
+  client = undefined
+  modelsPromise = undefined
+}
 
 const cloud = (): Cloud => {
-  if (!client) {
+  if (!isCloudConfigured()) throw new AIError('no-key', '尚未配置云服务，请在设置中填写你自己的 WorkBuddy 云服务配置', 403)
+  const cfg = readCloudConfig()
+  if (!client || clientKey !== configKey(cfg)) {
+    // Desktop runs on app://luzzle; adapt Origin/CORS only for the endpoint
+    // the current user configured, and only for /.cloud/ requests.
+    desktop?.setCloudOrigin?.(new URL(cfg.endpoint).origin)
     client = createWorkBuddyCloud({
-      endpoint: publicConfig.endpoint,
-      oauthRelayBaseUrl: publicConfig.oauthRelayBaseUrl,
-      publishableKey: publicConfig.publishableKey,
+      endpoint: cfg.endpoint,
+      oauthRelayBaseUrl: cfg.oauthRelayBaseUrl,
+      publishableKey: cfg.publishableKey,
     })
+    clientKey = configKey(cfg)
+    modelsPromise = undefined
   }
   return client
 }
@@ -73,7 +85,7 @@ const mapError = (e: unknown, cancelled: boolean, timedOut: boolean): AIError =>
   const code = String(err?.error?.code || '')
   const msg = String(err?.error?.message || err?.message || '模型服务暂时不可用')
   if (code.startsWith('quota_')) return new AIError('quota', 'AI 额度已满，请稍后再试')
-  if (code.startsWith('auth_')) return new AIError('http', desktop ? '桌面免密钥通道未授权，请重启应用后重试' : '请从 WorkBuddy 发布链接打开，域名未授权', 403)
+  if (code.startsWith('auth_')) return new AIError('http', '云服务未授权：请确认使用的是自己发布的应用配置，且访问域名与发布域名一致', 403)
   if (code.startsWith('request_')) return new AIError('format', msg)
   if (code.startsWith('gateway_') || code.startsWith('model_') || code.startsWith('internal_')) return new AIError('network', msg)
   return new AIError('network', msg)

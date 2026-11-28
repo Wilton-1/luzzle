@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { listCloudModels, testCloudConnection, type CloudModel } from '../ai/cloudClient'
+import { listCloudModels, resetCloudClient, testCloudConnection, type CloudModel } from '../ai/cloudClient'
+import { readCloudConfig, writeCloudConfig, clearCloudConfig, type CloudConfig } from '../ai/cloudConfig'
 import { todayOf, type Tally } from '../ai/client'
 import type { AIConfig } from '../ai/types'
 import { allDocs, demoOn } from '../content/docs'
@@ -22,16 +23,26 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   const [modelLoading, setModelLoading] = useState(false)
   const [modelError, setModelError] = useState('')
   const [cloudCheck, setCloudCheck] = useState('')
+  const [cloudDraft, setCloudDraft] = useState<CloudConfig>(() => readCloudConfig())
   const file = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!open) return
     setDraft(useApp.getState().ai)
+    const cfg = readCloudConfig()
+    setCloudDraft(cfg)
+    resetCloudClient()
+    if (!cfg.endpoint || !cfg.publishableKey) {
+      setModels([])
+      setModelError('尚未配置云服务，请在下方填入你自己的 WorkBuddy 云服务配置')
+      setModelLoading(false)
+      return
+    }
     setModelLoading(true)
     setModelError('')
     void listCloudModels()
       .then(setModels)
-      .catch(() => setModelError(desktop ? '模型列表加载失败，请检查网络后点“检测桌面通道”重试' : '模型列表加载失败，请从 WorkBuddy 发布链接打开后重试'))
+      .catch(() => setModelError('模型列表加载失败：请检查网络与云服务配置，或点“检测通道”重试'))
       .finally(() => setModelLoading(false))
   }, [open])
 
@@ -157,6 +168,89 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
         </div>
 
         <div className="set-sec">
+          <h4>云服务配置（自带）</h4>
+          <div className="small mut" style={{ fontWeight: 700 }}>
+            本仓库不含任何人的云服务配置。请在 WorkBuddy 中开通你自己的应用云服务，填入它返回的公开配置；配置只保存在本机，额度归你自己的账号。
+          </div>
+          <div className="set-row" style={{ width: '100%' }}>
+            <input
+              className="forge-input"
+              aria-label="云服务 Endpoint"
+              style={{ flex: 1.4, font: '13px var(--ui)', padding: '8px 12px' }}
+              placeholder="Endpoint: https://你的应用.app.workbuddy.host"
+              spellCheck={false}
+              autoCapitalize="off"
+              value={cloudDraft.endpoint}
+              onChange={(e) => setCloudDraft({ ...cloudDraft, endpoint: e.target.value })}
+            />
+            <input
+              className="forge-input"
+              aria-label="Publishable Key"
+              style={{ flex: 1, font: '13px var(--ui)', padding: '8px 12px' }}
+              placeholder="Publishable Key: wbpk_..."
+              spellCheck={false}
+              autoCapitalize="off"
+              value={cloudDraft.publishableKey}
+              onChange={(e) => setCloudDraft({ ...cloudDraft, publishableKey: e.target.value })}
+            />
+          </div>
+          <div className="set-row" style={{ width: '100%' }}>
+            <input
+              className="forge-input"
+              aria-label="OAuth Relay"
+              style={{ font: '13px var(--ui)', padding: '8px 12px', width: '100%' }}
+              placeholder="OAuth Relay（可选）: https://www.workbuddy.cn/v2/as/genie-baas/oauth"
+              spellCheck={false}
+              autoCapitalize="off"
+              value={cloudDraft.oauthRelayBaseUrl}
+              onChange={(e) => setCloudDraft({ ...cloudDraft, oauthRelayBaseUrl: e.target.value })}
+            />
+          </div>
+          <div className="pr" style={{ marginTop: 0 }}>
+            <button
+              className="btn sm"
+              onClick={() => {
+                if (!cloudDraft.endpoint.trim() || !cloudDraft.publishableKey.trim()) {
+                  setModelError('请填写 Endpoint 与 Publishable Key')
+                  return
+                }
+                if (!writeCloudConfig(cloudDraft)) {
+                  setModelError('配置保存失败，请检查浏览器存储权限')
+                  return
+                }
+                resetCloudClient()
+                setCloudCheck('')
+                setModelLoading(true)
+                setModelError('')
+                void listCloudModels()
+                  .then((items) => {
+                    setModels(items)
+                    say('云服务配置已保存')
+                  })
+                  .catch(() => setModelError('配置已保存，但模型列表加载失败，请检查配置是否正确'))
+                  .finally(() => setModelLoading(false))
+              }}
+            >
+              保存并加载模型
+            </button>
+            <button
+              className="btn alt sm"
+              onClick={() => {
+                clearCloudConfig()
+                resetCloudClient()
+                setCloudDraft({ endpoint: '', oauthRelayBaseUrl: '', publishableKey: '' })
+                setModels([])
+                setCloudCheck('')
+                setModelError('已清除云服务配置')
+                say('已清除云服务配置')
+              }}
+            >
+              清除配置
+            </button>
+          </div>
+        </div>
+
+        <div className="set-sec">
           <h4>AI 模型（免密钥）</h4>
           <div className="set-row" style={{ width: '100%' }}>
             <select
@@ -187,7 +281,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
               </span>
               <button
                 className="btn alt sm"
-                disabled={cloudCheck === '检测中…'}
+                disabled={cloudCheck === '检测中…' || !cloudDraft.endpoint || !cloudDraft.publishableKey}
                 onClick={() => {
                   setCloudCheck('检测中…')
                   void testCloudConnection()
@@ -200,7 +294,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
             </div>
           )}
           <div className="small mut" style={{ fontWeight: 700 }}>
-            {desktop ? '桌面版已内置免密钥通道，无需填写任何 API Key。' : '使用 WorkBuddy 内置模型，无需填写任何 API Key。AI 功能需在 WorkBuddy 发布的链接中使用。'}
+            使用你自己开通的 WorkBuddy 云服务模型，无需第三方 API Key；网页版访问域名需与配置中的应用发布域名一致，桌面版无此限制。
           </div>
           <div id="ai-usage">
             <div className="small mut" style={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', gap: 8 }}>

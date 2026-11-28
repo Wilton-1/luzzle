@@ -225,7 +225,7 @@ describe('aiFailReason', async () => {
   it('keeps plain outcomes including insecure-url guard', () => {
     expect(aiFailReason(new AIError('quota'))).toBe('AI 额度已满')
     expect(aiFailReason(new AIError('insecure-url'))).toBe('远端接口须使用 HTTPS')
-    expect(aiFailReason(new AIError('http', '', 401))).toBe('模型服务拒绝访问，请从 WorkBuddy 发布链接打开')
+    expect(aiFailReason(new AIError('http', '', 401))).toBe('云服务未授权：请确认配置属于你自己的应用，网页版访问域名需与发布域名一致')
     expect(aiFailReason(new AIError('network'))).toBe('离线释义 · AI 暂不可用')
   })
 })
