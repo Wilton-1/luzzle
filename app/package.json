@@ -23,6 +23,7 @@
     "electron:mac:all": "npm run build && electron-builder --config electron-builder.json --mac dmg zip --arm64 --x64",
     "electron:win": "npm run build && electron-builder --config electron-builder.json --win nsis portable --x64",
     "test": "vitest run",
+    "test:electron": "node --test electron/*.test.mjs",
     "typecheck": "tsc -b",
     "e2e": "node e2e/flows.mjs",
     "dict": "node scripts/build-dict.mjs raw/ecdict.csv public/dict",

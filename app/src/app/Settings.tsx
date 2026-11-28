@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { listCloudModels, type CloudModel } from '../ai/cloudClient'
+import { listCloudModels, testCloudConnection, type CloudModel } from '../ai/cloudClient'
 import { todayOf, type Tally } from '../ai/client'
 import type { AIConfig } from '../ai/types'
 import { allDocs, demoOn } from '../content/docs'
@@ -21,6 +21,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   const [models, setModels] = useState<CloudModel[]>([])
   const [modelLoading, setModelLoading] = useState(false)
   const [modelError, setModelError] = useState('')
+  const [cloudCheck, setCloudCheck] = useState('')
   const file = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
     setModelError('')
     void listCloudModels()
       .then(setModels)
-      .catch(() => setModelError('模型列表加载失败，请从 WorkBuddy 发布链接打开后重试'))
+      .catch(() => setModelError(desktop ? '模型列表加载失败，请检查网络后点“检测桌面通道”重试' : '模型列表加载失败，请从 WorkBuddy 发布链接打开后重试'))
       .finally(() => setModelLoading(false))
   }, [open])
 
@@ -179,8 +180,27 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
             </label>
           </div>
           {modelError && <div className="small warn-line">{modelError}</div>}
+          {desktop && (
+            <div className="set-row" style={{ width: '100%', alignItems: 'center', gap: 8 }}>
+              <span className="small mut" style={{ fontWeight: 700 }}>
+                桌面免密钥通道 {cloudCheck ? `· ${cloudCheck}` : '· 已启用'}
+              </span>
+              <button
+                className="btn alt sm"
+                disabled={cloudCheck === '检测中…'}
+                onClick={() => {
+                  setCloudCheck('检测中…')
+                  void testCloudConnection()
+                    .then((n) => setCloudCheck(`正常（${n} 个模型）`))
+                    .catch((e: unknown) => setCloudCheck(`异常：${e instanceof Error ? e.message : '连接失败'}`))
+                }}
+              >
+                检测桌面通道
+              </button>
+            </div>
+          )}
           <div className="small mut" style={{ fontWeight: 700 }}>
-            使用 WorkBuddy 内置模型，无需填写任何 API Key。AI 功能需在 WorkBuddy 发布的链接中使用。
+            {desktop ? '桌面版已内置免密钥通道，无需填写任何 API Key。' : '使用 WorkBuddy 内置模型，无需填写任何 API Key。AI 功能需在 WorkBuddy 发布的链接中使用。'}
           </div>
           <div id="ai-usage">
             <div className="small mut" style={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', gap: 8 }}>

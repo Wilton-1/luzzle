@@ -6,7 +6,7 @@
 
 > **本仓库是 [InmistPiercer/luzzle](https://github.com/InmistPiercer/luzzle) 的个人副本**，保留原作者归属。此分支把 BYOK（自带 API Key）改造为 **WorkBuddy 免密钥模型接入**：打开即用，不需要填写 OpenAI / Anthropic / DeepSeek 等任何第三方 Key。
 >
-> - AI 功能（语境解析、全文翻译、PDF 重排、构词辅助等）需从 **WorkBuddy 发布的链接** 打开；本地 `npm run dev` 与桌面版仍可使用全部离线学习功能，但模型调用会因 Origin 未授权被拒绝。
+> - AI 功能（语境解析、全文翻译、PDF 重排、构词辅助等）在 **WorkBuddy 发布的链接** 与 **桌面客户端** 中均可免密钥使用；本地 `npm run dev` 仍可使用全部离线学习功能，模型请求需从已发布域名或桌面端发起。
 > - 模型在「设置 → AI 模型（免密钥）」中选择；默认优先使用免费档模型。
 > - `app/src/ai/cloudConfig.ts` 保存当前应用的公开配置，取自 WorkBuddy 云服务激活结果；重新绑定新应用后需同步更新该文件，并用同一个 `applicationId` 重新发布。
 
@@ -54,6 +54,7 @@
 - **免密钥 AI（本分支改造）**：
   - 语境解析、全文双语翻译、PDF 版面重排、构词辅助等 AI 功能统一走 WorkBuddy 内置模型通道，无需任何 API Key；
   - 仅在你主动点击 AI 功能时发起模型请求，请求受应用域名与每日次数上限约束；
+  - 桌面版自动把发往当前应用云域名的请求 Origin 适配为已发布域名，并在「设置 → AI 模型（免密钥）」提供「检测桌面通道」入口，无需任何 API Key 配置；
   - 阅读、查词、构词、锻造等核心功能仍完全离线可用，学习数据继续保存在浏览器 IndexedDB / 本地应用数据目录。
 
 ---
@@ -99,6 +100,8 @@ npm run electron:mac
 # 打包 Windows 安装程序与便携版（输出至 app/release/*.exe）
 npm run electron:win
 ```
+
+> 桌面版无需另行配置 API Key。打开「设置 → AI 模型（免密钥）」时会自动连接模型通道，也可点「检测桌面通道」确认连接状态。
 
 ---
 

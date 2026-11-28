@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isCloudRequest, normalizeOrigin, rewriteRequestHeaders, rewriteResponseHeaders } from './cloudBridge.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 app.setName('Luzzle')
@@ -60,6 +61,38 @@ const mimeOf = (file) => MIME[path.extname(file).toLowerCase()] || 'application/
 let mainWin = null
 let winReady = false
 const pendingPaths = []
+
+// WorkBuddy keyless models are bound to the published app Origin. The desktop
+// renderer runs on app://luzzle, so adapt only the Origin/CORS headers of the
+// cloud data plane; all model traffic still goes through the SDK.
+let cloudOrigin = ''
+const rendererOrigins = new Map()
+
+function registerCloudBridge() {
+  ipcMain.on('luzzle:cloud:origin', (_ev, raw) => {
+    cloudOrigin = normalizeOrigin(raw)
+  })
+
+  const filter = { urls: ['*://*/*'] }
+  const sess = session.defaultSession
+  sess.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
+    if (!isCloudRequest(details.url, cloudOrigin)) return callback({ requestHeaders: details.requestHeaders })
+    rendererOrigins.set(details.id, details.initiatorOrigin || 'null')
+    callback({ requestHeaders: rewriteRequestHeaders(details.requestHeaders, cloudOrigin) })
+  })
+  sess.webRequest.onHeadersReceived(filter, (details, callback) => {
+    if (!isCloudRequest(details.url, cloudOrigin)) return callback({ responseHeaders: details.responseHeaders })
+    const rendererOrigin = rendererOrigins.get(details.id) || details.initiatorOrigin || 'null'
+    rendererOrigins.delete(details.id)
+    callback({
+      responseHeaders: rewriteResponseHeaders(details.responseHeaders, rendererOrigin),
+      statusLine: details.statusLine,
+    })
+  })
+  const forget = (details) => rendererOrigins.delete(details.id)
+  sess.webRequest.onCompleted(forget)
+  sess.webRequest.onErrorOccurred(forget)
+}
 
 function extractDocArgs(argv) {
   return argv.filter((arg) => !arg.startsWith('-') && DOC_EXT.test(arg) && fs.existsSync(arg))
@@ -326,7 +359,7 @@ function createWindow() {
       setTimeout(async () => {
         try {
           const info = await win.webContents.executeJavaScript(
-            'fetch("./dict/a.json").then(r => r.ok).then(dictOk => ({ appReady: !!document.querySelector(".app"), isDesktop: !!window.luzzleDesktop?.isDesktop, origin: location.origin, title: document.title, dictOk }))',
+            'fetch("./dict/a.json").then(r => r.ok).then(dictOk => ({ appReady: !!document.querySelector(".app"), isDesktop: !!window.luzzleDesktop?.isDesktop, cloudBridge: typeof window.luzzleDesktop?.setCloudOrigin === "function", origin: location.origin, title: document.title, dictOk }))',
           )
           process.stdout.write(`LUZZLE_SMOKE_OK ${JSON.stringify({ ...info, userData: app.getPath('userData') })}\n`)
           app.exit(0)
@@ -362,6 +395,7 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
+    registerCloudBridge()
 
     protocol.handle('app', async (req) => {
       try {
