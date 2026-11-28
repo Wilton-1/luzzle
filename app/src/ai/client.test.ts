@@ -194,6 +194,11 @@ describe('pricing', () => {
 })
 
 describe('config', () => {
+  it('defaults to the keyless WorkBuddy provider', () => {
+    expect(normalizeAIConfig()).toMatchObject({ provider: 'workbuddy' })
+    expect(normalizeAIConfig({ provider: 'openai' })).toMatchObject({ provider: 'workbuddy' })
+  })
+
   it('folds the earlier DeepSeek preset into the OpenAI-compatible format', () => {
     expect(normalizeAIConfig({ provider: 'deepseek', baseUrl: '', model: 'deepseek-chat', apiKey: 'k', dailyLimit: 50 })).toEqual({
       provider: 'openai',

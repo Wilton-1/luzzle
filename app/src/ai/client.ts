@@ -77,7 +77,7 @@ export const normalizeAIConfig = (raw: Omit<Partial<AIConfig>, 'provider'> & { p
   return {
     ...defaultAIConfig(),
     ...raw,
-    provider: normalizeProvider(raw.provider),
+    provider: raw.provider === 'openai' && !raw.apiKey && !raw.baseUrl ? 'workbuddy' : normalizeProvider(raw.provider ?? 'workbuddy'),
     baseUrl: raw.baseUrl || (legacyDeepseek ? 'https://api.deepseek.com' : ''),
     dailyLimit: Math.max(5, raw.dailyLimit || 30),
     budget: raw.budget ?? 5,
