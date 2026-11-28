@@ -4,7 +4,7 @@ import { beijingTime, costOf, deepseekPeak, matchPrice, money, priceOf } from '.
 import { AIError, type AIConfig } from './types'
 
 const T = '2026-11-14'
-const cfg: AIConfig = { ...defaultAIConfig(), baseUrl: 'https://api.deepseek.com/', model: 'deepseek-chat', apiKey: 'k', dailyLimit: 5, budget: 0 }
+const cfg: AIConfig = { ...defaultAIConfig(), provider: 'openai', baseUrl: 'https://api.deepseek.com/', model: 'deepseek-chat', apiKey: 'k', dailyLimit: 5, budget: 0 }
 const reply = (content: string, status = 200, usage = { prompt_tokens: 1000, completion_tokens: 500, prompt_cache_hit_tokens: 0 }) =>
   new Response(JSON.stringify({ choices: [{ message: { content } }], usage }), { status })
 
@@ -220,7 +220,7 @@ describe('aiFailReason', async () => {
   it('keeps plain outcomes including insecure-url guard', () => {
     expect(aiFailReason(new AIError('quota'))).toBe('AI 额度已满')
     expect(aiFailReason(new AIError('insecure-url'))).toBe('远端接口须使用 HTTPS')
-    expect(aiFailReason(new AIError('http', '', 401))).toBe('AI 接口拒绝授权，请检查 API Key 和模型权限')
+    expect(aiFailReason(new AIError('http', '', 401))).toBe('模型服务拒绝访问，请从 WorkBuddy 发布链接打开')
     expect(aiFailReason(new AIError('network'))).toBe('离线释义 · AI 暂不可用')
   })
 })

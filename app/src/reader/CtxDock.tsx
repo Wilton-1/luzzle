@@ -25,7 +25,7 @@ function Highlight({ s, w, nth = 0 }: { s: string; w: string; nth?: number }) {
 
 export function CtxDock() {
   const d = useApp((x) => x.data)
-  const hasKey = useApp((x) => !!x.ai.apiKey)
+  const hasKey = useApp((x) => x.ai.provider === 'workbuddy' || !!x.ai.apiKey)
   const { sel, ctx, ai, aiStream, set } = useReader()
   const fbRef = useRef<HTMLDivElement>(null)
   const faRef = useRef<HTMLDivElement>(null)

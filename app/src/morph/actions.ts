@@ -60,7 +60,7 @@ export async function morphSplit(raw: string, ctx: MorphCtx | null = null) {
     return
   }
   ui().set({ cur: w, preview: r, selM: null })
-  if (r.kind === 'unknown' && app().ai.apiKey) await aiSplit(w, ctx)
+  if (r.kind === 'unknown' && (app().ai.provider === 'workbuddy' || app().ai.apiKey)) await aiSplit(w, ctx)
 }
 
 

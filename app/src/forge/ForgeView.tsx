@@ -134,7 +134,7 @@ function WordForge({
   const againDay = useApp((x) => x.againDay)
   const style = useApp((x) => x.data.prefs.style)
   const view = useApp((x) => x.view)
-  const hasKey = useApp((x) => !!x.ai.apiKey)
+  const hasKey = useApp((x) => x.ai.provider === 'workbuddy' || !!x.ai.apiKey)
   const defLang = d.prefs.defLang || 'en'
   const flipAll = useFlip((x) => x.all)
   const flippedMap = useFlip((x) => x.flipped)
@@ -711,7 +711,7 @@ function WordForge({
     const v = input.trim()
     const err = localJudge(d, k, v)
     if (err) return hint(err)
-    if (!useApp.getState().ai.apiKey) {
+    if (useApp.getState().ai.provider !== 'workbuddy' && !useApp.getState().ai.apiKey) {
       setRevealed(true)
       return grade(2, false, undefined, { sentence: v })
     }

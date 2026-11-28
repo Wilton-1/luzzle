@@ -1,4 +1,4 @@
-import type { AIConfig, ProviderId, ProviderSpec } from '../types'
+import { AIError, type AIConfig, type ProviderId, type ProviderSpec } from '../types'
 
 const base = (cfg: AIConfig, fallback: string) => (cfg.baseUrl || fallback).replace(/\/+$/, '')
 
@@ -118,8 +118,20 @@ const anthropic: ProviderSpec = {
   },
 }
 
-export const PROVIDERS: ProviderSpec[] = [openai, anthropic]
+const workbuddy: ProviderSpec = {
+  id: 'workbuddy',
+  label: 'WorkBuddy 免密钥模型',
+  baseUrl: 'https://workbuddy.cn',
+  model: 'auto',
+  build: () => {
+    throw new AIError('format', 'WorkBuddy 模型通过 SDK 调用')
+  },
+  read: () => '',
+  usage: () => ({ in: 0, out: 0 }),
+}
+
+export const PROVIDERS: ProviderSpec[] = [workbuddy, openai, anthropic]
 
 export const providerOf = (id: string): ProviderSpec => PROVIDERS.find((p) => p.id === id) || openai
 
-export const normalizeProvider = (id: string | undefined): ProviderId => (id === 'anthropic' ? 'anthropic' : 'openai')
+export const normalizeProvider = (id: string | undefined): ProviderId => (id === 'anthropic' || id === 'workbuddy' ? id : 'openai')

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { isInsecureRemoteUrl, todayOf, type Tally } from '../ai/client'
-import { beijingTime, money, priceOf, priceRate, toUSD } from '../ai/pricing'
-import { PROVIDERS, providerOf } from '../ai/providers'
+import { listCloudModels, type CloudModel } from '../ai/cloudClient'
+import { todayOf, type Tally } from '../ai/client'
 import type { AIConfig } from '../ai/types'
 import { allDocs, demoOn } from '../content/docs'
 import { today } from '../core/date'
@@ -16,35 +15,37 @@ import { useApp } from './store'
 export function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const data = useApp((x) => x.data)
   const ai = useApp((x) => x.ai)
-  const secretError = useApp((x) => x.aiSecretError)
   const usage = useApp((x) => x.usage)
   const { setAI, setPrefs, resetUsageTotal, update, replace, resetDemo, clearAll, nextDay, resetDay, say } = useApp.getState()
   const [draft, setDraft] = useState<AIConfig>(ai)
+  const [models, setModels] = useState<CloudModel[]>([])
+  const [modelLoading, setModelLoading] = useState(false)
+  const [modelError, setModelError] = useState('')
   const file = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (open) setDraft(useApp.getState().ai)
+    if (!open) return
+    setDraft(useApp.getState().ai)
+    setModelLoading(true)
+    setModelError('')
+    void listCloudModels()
+      .then(setModels)
+      .catch(() => setModelError('模型列表加载失败，请从 WorkBuddy 发布链接打开后重试'))
+      .finally(() => setModelLoading(false))
   }, [open])
 
   const ids = Object.keys(data.learn)
   const ph = ids.filter((id) => isAttachedPhrase(data, id)).length
-  const spec = providerOf(draft.provider)
-  const trimmedBase = draft.baseUrl.trim()
-  const insecureUrl = !!trimmedBase && isInsecureRemoteUrl(trimmedBase)
   const day = todayOf(usage, today())
-  const now = new Date()
-  const price = priceOf({ ...ai, ...draft, price: undefined }, spec.model)
-  const rate = price ? priceRate(price, now) : 1
-  const bj = beijingTime(now)
-  const dirty = draft.provider !== ai.provider || draft.baseUrl.trim() !== ai.baseUrl || draft.model.trim() !== ai.model || draft.apiKey.trim() !== ai.apiKey
-  const saveDraft = () => setAI({ provider: draft.provider, baseUrl: draft.baseUrl.trim(), model: draft.model.trim(), apiKey: draft.apiKey.trim(), price: undefined })
+  const selectedModel = draft.model || models[0]?.id || ''
+  const dirty = selectedModel !== ai.model
+  const saveDraft = () => setAI({ model: selectedModel, price: undefined })
   const closeModal = () => {
     if (dirty) saveDraft()
     onClose()
   }
-  const capped = !!price && ai.budget > 0
-  const fill = capped ? day.cost / toUSD(ai.budget, ai.cur) : day.req / Math.max(1, ai.dailyLimit)
-  const tally = (t: Tally) => `${t.req} 次 · 输入 ${t.inTok.toLocaleString()} / 输出 ${t.outTok.toLocaleString()} tokens${price || t.cost > 0 ? ` · 约 ${money(t.cost, ai.cur)}` : ''}`
+  const fill = day.req / Math.max(1, ai.dailyLimit)
+  const tally = (t: Tally) => `${t.req} 次 · 输入 ${t.inTok.toLocaleString()} / 输出 ${t.outTok.toLocaleString()} tokens`
 
   const doExport = () => {
     const url = URL.createObjectURL(new Blob([exportBackup(data)], { type: 'application/json' }))
@@ -155,73 +156,32 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
         </div>
 
         <div className="set-sec">
-          <h4>AI 接口</h4>
-          <div className="set-row">
-            <select aria-label="接口格式" value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: providerOf(e.target.value).id })}>
-              {PROVIDERS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <div className="seg" role="group" aria-label="币种">
-              {(['CNY', 'USD'] as const).map((c) => (
-                <button key={c} className={ai.cur === c ? 'on' : ''} onClick={() => setAI({ cur: c })}>
-                  {c === 'CNY' ? '¥' : '$'}
-                </button>
-              ))}
-            </div>
-            {price ? (
-              <label className="small mut" style={{ fontWeight: 700 }}>
-                每日预算{' '}
-                <input type="number" min={0} step={0.5} value={ai.budget} style={{ width: 72 }} onChange={(e) => setAI({ budget: Math.max(0, Number(e.target.value) || 0) })} />
-              </label>
-            ) : (
-              <label className="small mut" style={{ fontWeight: 700 }}>
-                每日上限{' '}
-                <input type="number" min={5} max={500} value={ai.dailyLimit} style={{ width: 72 }} onChange={(e) => setAI({ dailyLimit: Math.max(5, Number(e.target.value) || 30) })} />
-              </label>
-            )}
-          </div>
+          <h4>AI 模型（免密钥）</h4>
           <div className="set-row" style={{ width: '100%' }}>
-            <input
-              type="text"
-              className="forge-input"
-              style={{ flex: 1.4, font: '13px var(--ui)', padding: '8px 12px' }}
-              placeholder={`Base URL: ${spec.baseUrl}`}
-              value={draft.baseUrl}
-              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-            />
-            <input
-              type="text"
-              className="forge-input"
-              style={{ flex: 1, font: '13px var(--ui)', padding: '8px 12px' }}
-              placeholder={`Model: ${spec.model}`}
-              value={draft.model}
+            <select
+              aria-label="AI 模型"
+              style={{ flex: 1 }}
+              value={selectedModel}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-            />
+            >
+              {models.length
+                ? models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name || m.id}
+                      {m.id === 'hy4flash-free' ? ' · 免费' : ''}
+                    </option>
+                  ))
+                : <option value="">{modelLoading ? '正在加载模型…' : '暂无可用模型'}</option>}
+            </select>
+            <label className="small mut" style={{ fontWeight: 700 }}>
+              每日上限{' '}
+              <input type="number" min={5} max={500} value={ai.dailyLimit} style={{ width: 72 }} onChange={(e) => setAI({ dailyLimit: Math.max(5, Number(e.target.value) || 30) })} />
+            </label>
           </div>
-          {insecureUrl && <div className="small warn-line">远端接口请使用 https://，避免密钥与阅读文本明文传输</div>}
-          <div className="small mut" id="ai-price" style={{ fontWeight: 700 }}>
-            {price
-              ? `${price.label}${price.peak === 'deepseek' ? (rate < 1 ? ` · 谷时 5 折（北京时间 ${bj.hhmm}）` : ` · 峰时（北京时间 ${bj.hhmm}）`) : ''} · 输入 ${money(price.in * rate, ai.cur)} / 输出 ${money(price.out * rate, ai.cur)}（每百万 tokens）`
-              : '未内置该模型单价，将按每日次数上限统计'}
+          {modelError && <div className="small warn-line">{modelError}</div>}
+          <div className="small mut" style={{ fontWeight: 700 }}>
+            使用 WorkBuddy 内置模型，无需填写任何 API Key。AI 功能需在 WorkBuddy 发布的链接中使用。
           </div>
-          <input
-            type="password"
-            className="forge-input"
-            style={{ font: '13px var(--ui)', padding: '8px 12px' }}
-            placeholder="API Key: sk-..."
-            autoComplete="new-password"
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            data-1p-ignore="true"
-            data-lpignore="true"
-            value={draft.apiKey}
-            onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-          />
-          {desktop && <div className="small mut" style={{ fontWeight: 700 }}>密钥由系统钥匙串加密保存，不写入明文词库</div>}
           <div id="ai-usage">
             <div className="small mut" style={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span>今日</span>
@@ -249,23 +209,9 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
                 })
               }}
             >
-              保存配置
+              保存模型
             </button>
-            {!!(ai.apiKey || draft.apiKey || secretError === 'delete') && (
-              <button
-                className="btn alt sm"
-                onClick={() => {
-                  setDraft({ ...draft, apiKey: '' })
-                  void setAI({ apiKey: '' }).then((ok) => {
-                    if (ok) say('已清除 API Key')
-                  })
-                }}
-              >
-                清除 Key
-              </button>
-            )}
           </div>
-          {secretError && <div className="small warn-line">{secretError === 'delete' ? '系统中的 Key 尚未删除，可重试清除。' : ai.apiKey ? 'API Key 仅在本次会话中有效。' : '上次未能保存 API Key。'}</div>}
         </div>
         <div className="set-sec">
           <h4>

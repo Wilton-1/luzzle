@@ -706,9 +706,9 @@ async function askAI(key: string, prompt: ChatMessage[], baseFam?: string[]) {
   const running = inflight.get(key)
   if (running) return running
   const { ai, say } = app()
-  if (!ai.apiKey) {
+  if (ai.provider !== 'workbuddy' && !ai.apiKey) {
     rs().set({ ai: { ...rs().ai, [key]: null } })
-    say('离线释义 · 未配置 Key')
+    say('离线释义 · AI 未就绪')
     return null
   }
   if (key in rs().ai && rs().ai[key] === null) {

@@ -51,7 +51,7 @@ const asked = new Set<string>()
 export async function generateSenses(lemma: string) {
   const w = lemma.toLowerCase()
   const s = useApp.getState()
-  if (!s.ai.apiKey || asked.has(w) || !/^[a-z][a-z-]*$/.test(w)) return
+  if ((s.ai.provider !== 'workbuddy' && !s.ai.apiKey) || asked.has(w) || !/^[a-z][a-z-]*$/.test(w)) return
   await ensureSenses(w)
   if (sensesOfWord(w).length) return
   asked.add(w)

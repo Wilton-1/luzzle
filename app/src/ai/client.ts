@@ -1,4 +1,5 @@
 import type { Day } from '../core/date'
+import { callCloudAI } from './cloudClient'
 import { costOf, estTokens, priceOf, toUSD, type Tokens } from './pricing'
 import { normalizeProvider, providerOf } from './providers'
 import { AIError, type AIConfig, type ChatMessage, type ProviderSpec } from './types'
@@ -62,7 +63,7 @@ export function overLimit(cfg: AIConfig, u: Tally) {
 }
 
 export const defaultAIConfig = (): AIConfig => ({
-  provider: 'openai',
+  provider: 'workbuddy',
   baseUrl: '',
   apiKey: '',
   model: '',
@@ -308,6 +309,7 @@ export async function callAI(cfg: AIConfig, messages: ChatMessage[], deps: CallD
 export async function callAI(cfg: AIConfig, messages: ChatMessage[], deps: CallDeps & { json?: false }): Promise<string>
 export async function callAI(cfg: AIConfig, messages: ChatMessage[], deps: CallDeps & { json?: boolean }): Promise<unknown> {
   if (deps.signal?.aborted) throw new AIError('cancelled')
+  if (cfg.provider === 'workbuddy') return callCloudAI(cfg, messages, deps)
   if (!cfg.apiKey) throw new AIError('no-key')
   const spec = providerOf(cfg.provider)
   const p = priceOf(cfg, spec.model)

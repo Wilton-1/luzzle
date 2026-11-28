@@ -5,7 +5,7 @@ export interface ChatMessage {
   content: string
 }
 
-export type ProviderId = 'openai' | 'anthropic'
+export type ProviderId = 'workbuddy' | 'openai' | 'anthropic'
 
 export interface AIConfig {
   provider: ProviderId
